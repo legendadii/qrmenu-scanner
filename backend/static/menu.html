@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>Menu</title>
+  <style>
+    :root {
+      --brand: #E63946;   /* overwritten by JS from API */
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --border: #2a2a2a;
+      --text: #f0f0f0;
+      --muted: #888;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+    /* Header */
+    #header { background: var(--surface); padding: 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+    #header img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+    #header h1 { font-size: 18px; font-weight: 700; }
+
+    /* Category tabs */
+    #tabs { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; background: var(--surface); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+    #tabs::-webkit-scrollbar { display: none; }
+    .tab { flex-shrink: 0; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; transition: all .2s; }
+    .tab.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+
+    /* Menu items */
+    #menu { padding: 12px 16px; padding-bottom: 120px; }
+    .category-section { margin-bottom: 24px; }
+    .category-title { font-size: 15px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px; }
+    .item-card { background: var(--surface); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--border); }
+    .item-img { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--border); }
+    .item-info { flex: 1; min-width: 0; }
+    .item-top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .veg-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .veg-dot.veg { background: #22c55e; }
+    .veg-dot.nonveg { background: #ef4444; }
+    .item-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-desc { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .item-footer { display: flex; align-items: center; justify-content: space-between; }
+    .item-price { font-size: 15px; font-weight: 700; }
+    .item-price::before { content: "₹"; }
+    .qty-ctrl { display: flex; align-items: center; gap: 10px; }
+    .qty-btn { width: 28px; height: 28px; border-radius: 8px; border: none; background: var(--brand); color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; }
+    .qty-num { font-size: 15px; font-weight: 700; min-width: 16px; text-align: center; }
+    .add-btn { padding: 6px 18px; border-radius: 8px; border: none; background: var(--brand); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .unavailable { opacity: .4; pointer-events: none; }
+
+    /* Cart bar */
+    #cart-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--brand); padding: 14px 20px; display: none; align-items: center; justify-content: space-between; z-index: 20; cursor: pointer; }
+    #cart-bar.visible { display: flex; }
+    #cart-summary { color: #fff; font-size: 14px; font-weight: 600; }
+    #cart-total { color: #fff; font-size: 15px; font-weight: 700; }
+    #cart-total::before { content: "₹"; }
+
+    /* Cart drawer */
+    #cart-drawer { position: fixed; inset: 0; background: var(--bg); z-index: 30; transform: translateY(100%); transition: transform .3s ease; overflow-y: auto; padding-bottom: 160px; }
+    #cart-drawer.open { transform: translateY(0); }
+    #cart-header { padding: 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+    #back-btn { background: none; border: none; color: var(--brand); font-size: 22px; cursor: pointer; }
+    #cart-header h2 { font-size: 17px; font-weight: 700; }
+    .cart-item { display: flex; align-items: center; padding: 14px 16px; gap: 12px; border-bottom: 1px solid var(--border); }
+    .cart-item-info { flex: 1; }
+    .cart-item-name { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .cart-item-price { font-size: 13px; color: var(--muted); }
+    .cart-item-price::before { content: "₹"; }
+
+    /* Table + WhatsApp form */
+    #order-form { padding: 16px; }
+    #order-form label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; margin-top: 14px; }
+    #order-form input { width: 100%; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 15px; }
+    #order-form input:focus { outline: none; border-color: var(--brand); }
+    .wa-hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    #place-order-btn { margin-top: 20px; width: 100%; padding: 16px; background: var(--brand); color: #fff; border: none; border-radius: var(--radius); font-size: 16px; font-weight: 700; cursor: pointer; }
+    #order-total-line { display: flex; justify-content: space-between; padding: 14px 16px; border-top: 1px solid var(--border); font-size: 16px; font-weight: 700; }
+    #order-total-line span:last-child::before { content: "₹"; }
+
+    /* Success screen */
+    #success-screen { display: none; flex-direction: column; align-items: center; justify-content: center; height: 100vh; padding: 32px; text-align: center; }
+    #success-screen.visible { display: flex; }
+    .success-icon { font-size: 64px; margin-bottom: 20px; }
+    .success-title { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+    .success-sub { font-size: 15px; color: var(--muted); line-height: 1.6; }
+
+    /* Loader */
+    #loader { display: flex; align-items: center; justify-content: center; height: 100vh; font-size: 15px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<div id="loader">Loading menu…</div>
+<div id="main" style="display:none">
+  <div id="header">
+    <img id="logo" src="" alt="logo" style="display:none"/>
+    <h1 id="rest-name"></h1>
+  </div>
+  <div id="tabs"></div>
+  <div id="menu"></div>
+  <div id="cart-bar">
+    <span id="cart-summary"></span>
+    <span id="cart-total"></span>
+  </div>
+</div>
+
+<div id="cart-drawer">
+  <div id="cart-header">
+    <button id="back-btn">&#8592;</button>
+    <h2>Your Order</h2>
+  </div>
+  <div id="cart-items"></div>
+  <div id="order-total-line"><span>Total</span><span id="drawer-total"></span></div>
+  <div id="order-form">
+    <label>Table Number *</label>
+    <input id="table-input" type="text" placeholder="e.g. T5" maxlength="6"/>
+    <label>WhatsApp Number <span style="color:var(--muted);font-weight:400">(optional — get offers & updates)</span></label>
+    <input id="wa-input" type="tel" placeholder="+91 98765 43210"/>
+    <p class="wa-hint">We'll send your order confirmation and exclusive offers on WhatsApp.</p>
+    <button id="place-order-btn">Place Order</button>
+  </div>
+</div>
+
+<div id="success-screen">
+  <div class="success-icon">🎉</div>
+  <div class="success-title">Order Placed!</div>
+  <div class="success-sub" id="success-msg"></div>
+</div>
+
+<script>
+  const slug = location.pathname.split("/").pop();
+  const BASE  = "";  // same origin
+  let cart = {};     // { menuItemId: { item, qty } }
+
+  // ── Fetch menu ──────────────────────────────────────────────────────────────
+  async function init() {
+    const res = await fetch(`${BASE}/api/menu/${slug}`);
+    if (!res.ok) { document.getElementById("loader").textContent = "Menu not found."; return; }
+    const data = await res.json();
+
+    document.title = data.name;
+    document.documentElement.style.setProperty("--brand", data.primary_color);
+    document.getElementById("rest-name").textContent = data.name;
+    if (data.logo_url) {
+      const logo = document.getElementById("logo");
+      logo.src = data.logo_url; logo.style.display = "block";
+    }
+
+    renderTabs(data.categories);
+    renderMenu(data.categories);
+
+    document.getElementById("loader").style.display = "none";
+    document.getElementById("main").style.display = "block";
+  }
+
+  function renderTabs(cats) {
+    const el = document.getElementById("tabs");
+    cats.forEach((c, i) => {
+      const btn = document.createElement("button");
+      btn.className = "tab" + (i === 0 ? " active" : "");
+      btn.textContent = c.name;
+      btn.onclick = () => {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`cat-${c.id}`).scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      el.appendChild(btn);
+    });
+  }
+
+  function renderMenu(cats) {
+    const el = document.getElementById("menu");
+    cats.forEach(c => {
+      const sec = document.createElement("div");
+      sec.className = "category-section";
+      sec.id = `cat-${c.id}`;
+      sec.innerHTML = `<div class="category-title">${c.name}</div>`;
+      c.items.forEach(item => {
+        sec.appendChild(itemCard(item));
+      });
+      el.appendChild(sec);
+    });
+  }
+
+  function itemCard(item) {
+    const div = document.createElement("div");
+    div.className = "item-card" + (item.is_available ? "" : " unavailable");
+    div.id = `item-${item.id}`;
+    const inCart = cart[item.id];
+    div.innerHTML = `
+      ${item.image_url ? `<img class="item-img" src="${item.image_url}" alt="${item.name}" loading="lazy"/>` : `<div class="item-img"></div>`}
+      <div class="item-info">
+        <div class="item-top">
+          <div class="veg-dot ${item.is_veg ? "veg" : "nonveg"}"></div>
+          <div class="item-name">${item.name}</div>
+        </div>
+        ${item.description ? `<div class="item-desc">${item.description}</div>` : ""}
+        <div class="item-footer">
+          <div class="item-price">${item.price}</div>
+          ${inCart
+            ? `<div class="qty-ctrl">
+                <button class="qty-btn" onclick="changeQty(${item.id}, -1)">−</button>
+                <span class="qty-num" id="qty-${item.id}">${inCart.qty}</span>
+                <button class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
+               </div>`
+            : `<button class="add-btn" onclick="addToCart(${item.id})">ADD</button>`
+          }
+        </div>
+      </div>`;
+    return div;
+  }
+
+  function refreshItemCard(item) {
+    const old = document.getElementById(`item-${item.id}`);
+    const fresh = itemCard(item);
+    old.replaceWith(fresh);
+  }
+
+  // We need item data by id — build a map once
+  let itemMap = {};
+  async function buildItemMap() {
+    const res = await fetch(`${BASE}/api/menu/${slug}`);
+    const data = await res.json();
+    data.categories.forEach(c => c.items.forEach(i => { itemMap[i.id] = i; }));
+  }
+
+  // ── Cart logic ──────────────────────────────────────────────────────────────
+  function addToCart(id) {
+    const item = itemMap[id];
+    cart[id] = { item, qty: 1 };
+    refreshItemCard(item);
+    updateCartBar();
+  }
+
+  function changeQty(id, delta) {
+    if (!cart[id]) return;
+    cart[id].qty += delta;
+    if (cart[id].qty <= 0) delete cart[id];
+    refreshItemCard(itemMap[id]);
+    updateCartBar();
+  }
+
+  function updateCartBar() {
+    const entries = Object.values(cart);
+    const bar = document.getElementById("cart-bar");
+    if (entries.length === 0) { bar.classList.remove("visible"); return; }
+    const count = entries.reduce((a, e) => a + e.qty, 0);
+    const total = entries.reduce((a, e) => a + e.item.price * e.qty, 0);
+    document.getElementById("cart-summary").textContent = `${count} item${count > 1 ? "s" : ""} in cart`;
+    document.getElementById("cart-total").textContent = total.toFixed(0);
+    bar.classList.add("visible");
+  }
+
+  document.getElementById("cart-bar").onclick = openDrawer;
+  document.getElementById("back-btn").onclick = () => document.getElementById("cart-drawer").classList.remove("open");
+
+  function openDrawer() {
+    const drawer = document.getElementById("cart-drawer");
+    const itemsEl = document.getElementById("cart-items");
+    itemsEl.innerHTML = "";
+    let total = 0;
+    Object.values(cart).forEach(({ item, qty }) => {
+      const subtotal = item.price * qty;
+      total += subtotal;
+      itemsEl.innerHTML += `
+        <div class="cart-item">
+          <div class="qty-ctrl">
+            <button class="qty-btn" onclick="changeQty(${item.id}, -1); openDrawer()">−</button>
+            <span class="qty-num">${qty}</span>
+            <button class="qty-btn" onclick="changeQty(${item.id}, 1); openDrawer()">+</button>
+          </div>
+          <div class="cart-item-info">
+            <div class="cart-item-name">${item.name}</div>
+            <div class="cart-item-price">${subtotal.toFixed(0)}</div>
+          </div>
+        </div>`;
+    });
+    document.getElementById("drawer-total").textContent = total.toFixed(0);
+    drawer.classList.add("open");
+  }
+
+  // ── Place order ─────────────────────────────────────────────────────────────
+  document.getElementById("place-order-btn").onclick = async () => {
+    const table = document.getElementById("table-input").value.trim();
+    const wa    = document.getElementById("wa-input").value.trim();
+    if (!table) { alert("Please enter your table number."); return; }
+    if (Object.keys(cart).length === 0) { alert("Your cart is empty."); return; }
+
+    const btn = document.getElementById("place-order-btn");
+    btn.disabled = true; btn.textContent = "Placing order…";
+
+    const items = Object.values(cart).map(({ item, qty }) => ({
+      menu_item_id: item.id,
+      quantity: qty,
+    }));
+
+    const res = await fetch(`${BASE}/api/menu/${slug}/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table_number: table, whatsapp: wa || null, items }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      alert(err.detail || "Failed to place order.");
+      btn.disabled = false; btn.textContent = "Place Order";
+      return;
+    }
+
+    // Show success
+    document.getElementById("cart-drawer").classList.remove("open");
+    document.getElementById("main").style.display = "none";
+    const sc = document.getElementById("success-screen");
+    sc.classList.add("visible");
+    document.getElementById("success-msg").textContent = wa
+      ? `Your order is confirmed for Table ${table}. We'll send updates on WhatsApp.`
+      : `Your order is confirmed for Table ${table}. Your waiter will be right with you!`;
+  };
+
+  // ── Bootstrap ───────────────────────────────────────────────────────────────
+  (async () => {
+    await buildItemMap();
+    await init();
+  })();
+</script>
+</body>
+</html>
