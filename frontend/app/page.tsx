@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getMenu, placeOrder, resolveImageUrl, MenuResponse, PlaceOrderBody, SLUG } from '@/lib/api';
+import { parseUTC } from '@/lib/utils';
 const API = 'http://localhost:8000';
 import { MenuItem, CartState, DietaryFilter, Variant, BottomTab } from '@/lib/types';
 
@@ -74,7 +75,7 @@ export default function MenuPage() {
           total:       o.total_amount,
           status:      o.status,
           tableNumber: o.table_number,
-          time:        new Date(o.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          time:        parseUTC(o.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         })));
       }).catch(() => {});
   }, []);

@@ -210,6 +210,7 @@ class Order(Base):
     special_instructions = Column(Text)             # order-level note
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
     updated_at    = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    completed_at  = Column(DateTime, nullable=True)
 
     restaurant = relationship("Restaurant", back_populates="orders")
     customer   = relationship("Customer",  back_populates="orders")

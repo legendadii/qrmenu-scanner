@@ -40,6 +40,7 @@ MIGRATIONS = [
     # orders
     ("orders",      "source",             "TEXT",    "'dine_in'"),
     ("orders",      "special_instructions","TEXT",   None),
+    ("orders",      "completed_at",       "DATETIME", None),
     # customers
     ("customers",   "total_spend",        "REAL",    "0.0"),
     # categories

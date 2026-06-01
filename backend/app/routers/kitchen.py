@@ -130,6 +130,8 @@ def update_order_status(
         raise HTTPException(status_code=404, detail="Order not found")
 
     order.status = payload.status
+    if payload.status == OrderStatus.completed:
+        order.completed_at = datetime.now(timezone.utc)
     db.commit()
     return {"id": order.id, "status": order.status}
 

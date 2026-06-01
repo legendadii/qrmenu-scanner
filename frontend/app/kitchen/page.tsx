@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getKitchenOrders, updateOrderStatus, toggleItemAvailability, resolveImageUrl } from '@/lib/api';
 import { LoginGate } from '@/components/menu/login-gate';
+import { parseUTC } from '@/lib/utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -11,7 +12,7 @@ type SortMode    = 'priority' | 'pending' | 'confirmed' | 'preparing' | 'ready' 
 
 interface OrderItem {
   name:              string;
-  qty:               number;
+  quantity:          number;
   price:             number;
   variant_selection?: {
     portion?:              { name: string };
@@ -254,7 +255,7 @@ function OrderCard({ order, onStatusChange }: {
                   {cfg.label}
                 </span>
                 <span style={{fontSize:'10px',color:'#9A9A9A'}}>
-                  · {order.items.reduce((s,i)=>s+i.qty,0)} items
+                  · {order.items.reduce((s,i)=>s+i.quantity,0)} items
                 </span>
               </div>
             </div>
@@ -265,7 +266,7 @@ function OrderCard({ order, onStatusChange }: {
             <div className="text-right">
               <p style={{fontSize:'9px',color:'#9A9A9A',textTransform:'uppercase',
                 letterSpacing:'0.1em',marginBottom:'2px'}}>
-                Time Elapsed
+                {order.status === 'completed' ? 'Completed In' : 'Time Elapsed'}
               </p>
               <p style={{fontSize:'20px',fontWeight:'800',
                 color:tColor,fontFamily:'monospace',lineHeight:1}}>
@@ -295,7 +296,7 @@ function OrderCard({ order, onStatusChange }: {
                   fontSize:'12px',borderRadius:'6px',padding:'2px 8px',
                   flexShrink:0,marginTop:'2px',
                 }}>
-                  ×{item.qty}
+                  ×{item.quantity}
                 </div>
                 <div style={{flex:1,minWidth:0}}>
                   <p style={{fontWeight:'700',fontSize:'14px',color:'#F5F5F5',marginBottom:'4px'}}>
@@ -356,7 +357,7 @@ function OrderCard({ order, onStatusChange }: {
             paddingTop:'10px',borderTop:'1px solid #2A2A2A',marginBottom:'12px',
           }}>
             <span style={{color:'#9A9A9A',fontSize:'11px'}}>
-              {order.items.reduce((s,i)=>s+i.qty,0)} items · Table {order.table_number}
+              {order.items.reduce((s,i)=>s+i.quantity,0)} items · Table {order.table_number}
             </span>
             <span style={{color:'#D4A017',fontWeight:'700',fontSize:'15px'}}>
               ₹{order.total_amount}
@@ -408,6 +409,9 @@ function KitchenDashboard() {
   const [waitEnabled,   setWaitEnabled]   = useState(false);
   const [waitSaved,     setWaitSaved]     = useState(false);
   const [menuSearch,    setMenuSearch]    = useState('');
+  const [doneOrders,  setDoneOrders]  = useState<KitchenOrder[]>([]);
+  const [doneLoading, setDoneLoading] = useState(false);
+  const [orderTab,    setOrderTab]    = useState<'confirm'|'preparing'|'done'>('confirm');
   const pollRef = useRef<ReturnType<typeof setInterval>|null>(null);
   const lastPollRef = useRef<number>(Date.now());
 
@@ -461,12 +465,49 @@ function KitchenDashboard() {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, [poll]);
 
+  const loadDoneOrders = useCallback(async () => {
+    setDoneLoading(true);
+    try {
+      const token = localStorage.getItem('qr_token');
+      const res = await fetch(
+        'http://localhost:8000/api/owner/spice-garden/orders?status=completed&date=today',
+        { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const mapped: KitchenOrder[] = (data.orders ?? []).map((o: {
+        id: number; table_number: string; status: string;
+        total_amount: number; source: string; created_at: string;
+        completed_at?: string | null;
+        items: { name: string; price: number; quantity: number; variant_selection?: unknown }[];
+      }) => ({
+        id:           o.id,
+        table_number: o.table_number,
+        status:       o.status as OrderStatus,
+        total_amount: o.total_amount,
+        source:       o.source,
+        age_seconds:  o.completed_at
+          ? Math.floor((parseUTC(o.completed_at).getTime() - parseUTC(o.created_at).getTime()) / 1000)
+          : Math.floor((Date.now() - parseUTC(o.created_at).getTime()) / 1000),
+        items:        o.items,
+      }));
+      setDoneOrders(mapped);
+    } catch { /* ignore */ } finally {
+      setDoneLoading(false);
+    }
+  }, []);
+
+  // Load done orders on mount + whenever Done tab is opened
+  useEffect(() => { loadDoneOrders(); }, [loadDoneOrders]);
+  useEffect(() => { if (orderTab === 'done') loadDoneOrders(); }, [orderTab, loadDoneOrders]);
+
   const handleStatusChange = (id: number, status: OrderStatus) => {
     setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o));
-    updateOrderStatus(id, status).catch(() => {
-      // revert on failure
-      getKitchenOrders().then(d => setOrders(d as unknown as KitchenOrder[])).catch(() => {});
-    });
+    updateOrderStatus(id, status)
+      .then(() => { if (status === 'completed') loadDoneOrders(); })
+      .catch(() => {
+        getKitchenOrders().then(d => setOrders(d as unknown as KitchenOrder[])).catch(() => {});
+      });
   };
 
   const handleAvailabilityToggle = (id: number, available: boolean) => {
@@ -513,15 +554,13 @@ function KitchenDashboard() {
   };
 
   // Derived
-  const [orderTab, setOrderTab] = useState<'confirm'|'preparing'|'done'>('confirm');
   const toConfirm      = orders.filter(o => o.status === 'pending');
   const inProgress     = orders.filter(o => ['confirmed','preparing','ready'].includes(o.status));
-  const completedOrders= orders.filter(o => o.status === 'completed');
   const activeOrders   = orders.filter(o => o.status !== 'completed');
   const pendingCount   = toConfirm.length;
   const unavailableCount = menuItems.filter(i => !i.is_available).length;
   const sortedActive   = sortOrders(
-    orderTab === 'confirm' ? toConfirm : orderTab === 'preparing' ? inProgress : completedOrders,
+    orderTab === 'confirm' ? toConfirm : orderTab === 'preparing' ? inProgress : doneOrders,
     sortMode
   );
   const categories      = [...new Set(menuItems.map(i => i.category))];
@@ -665,7 +704,7 @@ function KitchenDashboard() {
             {[
               { label:'Active',    value:activeOrders.length,    color:'#E63946', icon:'📋' },
               { label:'Pending',   value:pendingCount,           color:'#F59E0B', icon:'⏳' },
-              { label:'Done Today',value:completedOrders.length, color:'#22C55E', icon:'✅' },
+              { label:'Done Today',value:doneOrders.length,      color:'#22C55E', icon:'✅' },
               { label:'Sold Out',  value:unavailableCount,       color:'#9A9A9A', icon:'🚫' },
             ].map(s => (
               <div key={s.label} style={{
@@ -732,7 +771,7 @@ function KitchenDashboard() {
                 {([
                   { key:'confirm'   as const, label:'To Confirm', count: toConfirm.length,   color:'#E63946' },
                   { key:'preparing' as const, label:'In Progress',count: inProgress.length,  color:'#D4A017' },
-                  { key:'done'      as const, label:'Done',        count: completedOrders.length, color:'#22C55E' },
+                  { key:'done'      as const, label:'Done',        count: doneOrders.length,      color:'#22C55E' },
                 ]).map(t => (
                   <button key={t.key} onClick={() => setOrderTab(t.key)} style={{
                     flex:1, padding:'10px 4px', borderRadius:'10px', border:'none', cursor:'pointer',
@@ -790,7 +829,12 @@ function KitchenDashboard() {
               </div>
 
               {/* Orders list */}
-              {sortedActive.length === 0 ? (
+              {doneLoading && orderTab === 'done' ? (
+                <div style={{background:'#141414',border:'1px solid #2A2A2A',
+                  borderRadius:'16px',padding:'64px 16px',textAlign:'center'}}>
+                  <p style={{color:'#9A9A9A',fontSize:'13px'}}>Loading completed orders...</p>
+                </div>
+              ) : sortedActive.length === 0 ? (
                 <div style={{
                   background:'#141414',border:'1px solid #2A2A2A',
                   borderRadius:'16px',padding:'64px 16px',textAlign:'center',
@@ -799,7 +843,7 @@ function KitchenDashboard() {
                     {orderTab==='confirm' ? '✅' : orderTab==='preparing' ? '😴' : '📭'}
                   </p>
                   <p style={{color:'#F5F5F5',fontWeight:'600',fontSize:'16px'}}>
-                    {orderTab==='confirm' ? 'No orders to confirm' : orderTab==='preparing' ? 'Nothing in progress' : 'No completed orders yet'}
+                    {orderTab==='confirm' ? 'No orders to confirm' : orderTab==='preparing' ? 'Nothing in progress' : 'No completed orders today'}
                   </p>
                   <p style={{color:'#9A9A9A',fontSize:'13px',marginTop:'4px'}}>
                     No active orders right now
@@ -815,32 +859,6 @@ function KitchenDashboard() {
                 </div>
               )}
 
-              {/* Completed orders — collapsible */}
-              {completedOrders.length > 0 && (
-                <details style={{marginTop:'20px'}}>
-                  <summary style={{
-                    cursor:'pointer',listStyle:'none',
-                    display:'flex',alignItems:'center',gap:'8px',
-                    padding:'8px 0',
-                  }}>
-                    <div style={{width:'3px',height:'16px',
-                      background:'#2A2A2A',borderRadius:'2px',flexShrink:0}} />
-                    <span style={{fontSize:'10px',color:'#9A9A9A',
-                      textTransform:'uppercase',letterSpacing:'0.1em',fontWeight:'600'}}>
-                      Completed today ({completedOrders.length})
-                    </span>
-                    <span style={{fontSize:'10px',color:'#9A9A9A',marginLeft:'auto'}}>
-                      tap to expand ▾
-                    </span>
-                  </summary>
-                  <div style={{display:'flex',flexDirection:'column',gap:'8px',marginTop:'8px'}}>
-                    {completedOrders.map(order => (
-                      <OrderCard key={order.id} order={order}
-                        onStatusChange={handleStatusChange} />
-                    ))}
-                  </div>
-                </details>
-              )}
             </div>
           )}
 

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { LoginGate } from '@/components/menu/login-gate';
+import { parseUTC } from '@/lib/utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -448,7 +449,7 @@ function OrdersTab() {
 
   function formatTime(iso: string) {
     try {
-      return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      return parseUTC(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     } catch {
       return iso;
     }
@@ -625,7 +626,7 @@ function CustomersTab() {
   function getLastSeenLabel(lastSeen: string) {
     if (!lastSeen) return 'Unknown';
     try {
-      const diff = Date.now() - new Date(lastSeen).getTime();
+      const diff = Date.now() - parseUTC(lastSeen).getTime();
       const days = Math.floor(diff / 86400000);
       if (days === 0) return 'Today';
       if (days === 1) return 'Yesterday';
@@ -847,7 +848,7 @@ function ReviewsTab() {
 
   function formatTimeAgo(iso: string) {
     try {
-      const diff = Date.now() - new Date(iso).getTime();
+      const diff = Date.now() - parseUTC(iso).getTime();
       const hours = Math.floor(diff / 3600000);
       const days = Math.floor(diff / 86400000);
       if (hours < 1) return 'Just now';
