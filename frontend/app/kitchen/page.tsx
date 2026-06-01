@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getKitchenOrders, updateOrderStatus, toggleItemAvailability, resolveImageUrl } from '@/lib/api';
 import { LoginGate } from '@/components/menu/login-gate';
+import { parseUTC } from '@/lib/utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -265,7 +266,7 @@ function OrderCard({ order, onStatusChange }: {
             <div className="text-right">
               <p style={{fontSize:'9px',color:'#9A9A9A',textTransform:'uppercase',
                 letterSpacing:'0.1em',marginBottom:'2px'}}>
-                Time Elapsed
+                {order.status === 'completed' ? 'Completed In' : 'Time Elapsed'}
               </p>
               <p style={{fontSize:'20px',fontWeight:'800',
                 color:tColor,fontFamily:'monospace',lineHeight:1}}>
@@ -477,6 +478,7 @@ function KitchenDashboard() {
       const mapped: KitchenOrder[] = (data.orders ?? []).map((o: {
         id: number; table_number: string; status: string;
         total_amount: number; source: string; created_at: string;
+        completed_at?: string | null;
         items: { name: string; price: number; quantity: number; variant_selection?: unknown }[];
       }) => ({
         id:           o.id,
@@ -484,7 +486,9 @@ function KitchenDashboard() {
         status:       o.status as OrderStatus,
         total_amount: o.total_amount,
         source:       o.source,
-        age_seconds:  Math.floor((Date.now() - new Date(o.created_at).getTime()) / 1000),
+        age_seconds:  o.completed_at
+          ? Math.floor((parseUTC(o.completed_at).getTime() - parseUTC(o.created_at).getTime()) / 1000)
+          : Math.floor((Date.now() - parseUTC(o.created_at).getTime()) / 1000),
         items:        o.items,
       }));
       setDoneOrders(mapped);

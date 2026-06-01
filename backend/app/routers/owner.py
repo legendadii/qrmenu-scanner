@@ -347,6 +347,7 @@ def order_history(
                 "whatsapp":     o.whatsapp,   # owner can see this
                 "source":       o.source,
                 "created_at":   o.created_at,
+                "completed_at": o.completed_at,
                 "items": [
                     {
                         "name":             oi.name,
